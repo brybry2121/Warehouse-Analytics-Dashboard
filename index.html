@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Warehouse Financial ERP</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 30px; background-color: #f4f7f6; color: #333; }
+        h1, h2 { color: #0d5cb6; }
+        .dashboard-grid { display: flex; justify-content: space-between; flex-wrap: wrap; margin-bottom: 30px; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; width: 48%; min-width: 450px; box-sizing: border-box; }
+        .full-panel { width: 100%; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.95rem; }
+        th { background-color: #eef2f7; color: #333; text-align: left; padding: 10px; border-bottom: 2px solid #ddd; }
+        td { padding: 10px; border-bottom: 1px solid #eee; }
+        .text-center { text-align: center; }
+        .text-right { text-align: right; }
+    </style>
+</head>
+<body>
+
+    <h1>Warehouse Financial Integration & Auditing ERP</h1>
+    <hr style="border: 0; height: 1px; background: #ccc; margin-bottom: 25px;"/>
+
+    <div class="full-panel">
+        <h2>1. Active Inventory Subledger</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Item / SKU</th>
+                    <th class="text-center">Beginning Qty</th>
+                    <th class="text-center">Purchased</th>
+                    <th class="text-center">Sold</th>
+                    <th class="text-center">Ending Qty on Hand</th>
+                    <th>Inventory Asset Value</th>
+                </tr>
+            </thead>
+            <tbody id="inventory-table-body"></tbody>
+        </table>
+    </div>
+
+    <div class="full-panel">
+        <h2>2. Inventory Movement Ledger</h2>
+        <div id="inventory-movement-body"></div>
+    </div>
+
+    <div class="full-panel">
+        <h2>3 & 4. General Ledger Log (With Account Running Balances)</h2>
+        <div id="general-ledger-body"></div>
+    </div>
+
+    <div class="full-panel">
+        <h2>5. Unadjusted Trial Balance (Account Net Balances View)</h2>
+        <div id="trial-balance-body"></div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="panel">
+            <h2>6. Income Statement</h2>
+            <div id="income-statement-body"></div>
+        </div>
+
+        <div class="panel">
+            <h2>7. Balance Sheet Ledger</h2>
+            <div id="balance-sheet-body"></div>
+        </div>
+    </div>
+
+    <div class="full-panel">
+        <h2>8. Statement of Cash Flows (GAAP Format)</h2>
+        <div id="cash-flow-container"></div>
+    </div>
+
+    <script src="dashboard.js"></script>
+</body>
+</html>
