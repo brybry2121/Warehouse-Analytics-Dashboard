@@ -3,74 +3,169 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Enterprise Warehouse Financial ERP</title>
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 30px; background-color: #f4f7f6; color: #333; }
-        h1, h2 { color: #0d5cb6; }
-        .dashboard-grid { display: flex; justify-content: space-between; flex-wrap: wrap; margin-bottom: 30px; }
-        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; width: 48%; min-width: 450px; box-sizing: border-box; }
-        .full-panel { width: 100%; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; box-sizing: border-box; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.95rem; }
-        th { background-color: #eef2f7; color: #333; text-align: left; padding: 10px; border-bottom: 2px solid #ddd; }
-        td { padding: 10px; border-bottom: 1px solid #eee; }
-        .text-center { text-align: center; }
-        .text-right { text-align: right; }
-    </style>
+    <title>🏪 Retail Business Financial Dashboard</title>
+    <link rel="stylesheet" href="dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
 
-    <h1>Warehouse Financial Integration & Auditing ERP</h1>
-    <hr style="border: 0; height: 1px; background: #ccc; margin-bottom: 25px;"/>
+<div class="top-header">
+    <h1>🏪 Retail Business Financial Dashboard</h1>
+</div>
 
-    <div class="full-panel">
-        <h2>1. Active Inventory Subledger</h2>
-        <table>
-            <thead>
-                <tr>
-                    <th>Item / SKU</th>
-                    <th class="text-center">Beginning Qty</th>
-                    <th class="text-center">Purchased</th>
-                    <th class="text-center">Sold</th>
-                    <th class="text-center">Ending Qty on Hand</th>
-                    <th>Inventory Asset Value</th>
-                </tr>
-            </thead>
-            <tbody id="inventory-table-body"></tbody>
-        </table>
-    </div>
+<div class="navbar">
+    <button class="active" data-tab="tab-overview">📊 Overview</button>
+    <button data-tab="tab-geography">🌍 Geography</button>
+    <button data-tab="tab-sales">👥 Sales Team</button>
+    <button data-tab="tab-products">🛒 Products</button>
+    <button data-tab="tab-customers">👤 Customers</button>
+    <button data-tab="tab-finance">💰 Finance</button>
+    <button data-tab="tab-operations">🏭 Operations</button>
+</div>
 
-    <div class="full-panel">
-        <h2>2. Inventory Movement Ledger</h2>
-        <div id="inventory-movement-body"></div>
-    </div>
+<!-- ============================================================ -->
+<!-- TAB 1: OVERVIEW                                              -->
+<!-- ============================================================ -->
+<div class="tab-section active" id="tab-overview">
+    <div class="kpi-grid" id="kpi-cards"></div>
 
-    <div class="full-panel">
-        <h2>3 & 4. General Ledger Log (With Account Running Balances)</h2>
-        <div id="general-ledger-body"></div>
-    </div>
-
-    <div class="full-panel">
-        <h2>5. Unadjusted Trial Balance (Account Net Balances View)</h2>
-        <div id="trial-balance-body"></div>
-    </div>
-
-    <div class="dashboard-grid">
-        <div class="panel">
-            <h2>6. Income Statement</h2>
-            <div id="income-statement-body"></div>
+    <div class="charts-row">
+        <div class="chart-card">
+            <h3>📅 Monthly Revenue (2024)</h3>
+            <canvas id="monthly-chart" height="120"></canvas>
         </div>
+        <div class="chart-card">
+            <h3>📡 Revenue by Channel</h3>
+            <canvas id="channel-chart" height="120"></canvas>
+        </div>
+    </div>
+</div>
 
-        <div class="panel">
-            <h2>7. Balance Sheet Ledger</h2>
-            <div id="balance-sheet-body"></div>
+<!-- ============================================================ -->
+<!-- TAB 2: GEOGRAPHY                                             -->
+<!-- ============================================================ -->
+<div class="tab-section" id="tab-geography">
+    <div class="charts-row">
+        <div class="chart-card" style="flex:2;">
+            <h3>🌐 Revenue by Continent</h3>
+            <canvas id="continent-chart" height="100"></canvas>
         </div>
     </div>
 
-    <div class="full-panel">
-        <h2>8. Statement of Cash Flows (GAAP Format)</h2>
-        <div id="cash-flow-container"></div>
+    <div class="data-grid">
+        <div class="data-card">
+            <h3>🏳️ Revenue by Country</h3>
+            <div class="table-wrap" id="country-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>🏙️ Top 10 Cities by Revenue</h3>
+            <div class="table-wrap" id="city-table"></div>
+        </div>
     </div>
+</div>
 
-    <script src="dashboard.js"></script>
+<!-- ============================================================ -->
+<!-- TAB 3: SALES TEAM                                            -->
+<!-- ============================================================ -->
+<div class="tab-section" id="tab-sales">
+    <div class="data-grid">
+        <div class="data-card" style="flex:2;">
+            <h3>🏆 Top Sales Representatives</h3>
+            <div class="table-wrap" id="sales-reps-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>📡 Channel Breakdown</h3>
+            <div class="table-wrap" id="channel-table"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB 4: PRODUCTS                                              -->
+<!-- ============================================================ -->
+<div class="tab-section" id="tab-products">
+    <div class="data-grid">
+        <div class="data-card" style="flex:2;">
+            <h3>🥇 Top 10 Products by Revenue</h3>
+            <div class="table-wrap" id="top-products-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>📂 Category Margins</h3>
+            <div class="table-wrap" id="category-table"></div>
+        </div>
+    </div>
+    <div class="data-card full-width">
+        <h3>⚠️ Low Stock Alerts</h3>
+        <div id="low-stock-panel"></div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB 5: CUSTOMERS                                             -->
+<!-- ============================================================ -->
+<div class="tab-section" id="tab-customers">
+    <div class="data-grid">
+        <div class="data-card" style="flex:2;">
+            <h3>💎 Top 10 Customers by Lifetime Value</h3>
+            <div class="table-wrap" id="top-customers-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>🏷️ Revenue by Segment</h3>
+            <div class="table-wrap" id="segments-table"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB 6: FINANCE                                               -->
+<!-- ============================================================ -->
+<div class="tab-section" id="tab-finance">
+    <div class="data-grid">
+        <div class="data-card" style="flex:2;">
+            <h3>🧾 Outstanding Invoices</h3>
+            <div class="table-wrap" id="invoices-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>💳 Payments by Method</h3>
+            <div class="table-wrap" id="payments-table"></div>
+        </div>
+    </div>
+    <div class="data-card full-width">
+        <h3>📆 Quarterly Revenue</h3>
+        <div class="table-wrap" id="quarterly-table"></div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB 7: OPERATIONS                                            -->
+<!-- ============================================================ -->
+<div class="tab-section" id="tab-operations">
+    <div class="data-grid">
+        <div class="data-card">
+            <h3>🚚 Fulfillment Time by City</h3>
+            <div class="table-wrap" id="fulfillment-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>↩️ Returns by Product</h3>
+            <div class="table-wrap" id="returns-table"></div>
+        </div>
+    </div>
+    <div class="data-grid">
+        <div class="data-card" style="flex:2;">
+            <h3>🏗️ Production vs Sold</h3>
+            <div class="table-wrap" id="production-table"></div>
+        </div>
+        <div class="data-card">
+            <h3>🌱 Regional Growth</h3>
+            <div class="table-wrap" id="growth-table"></div>
+        </div>
+    </div>
+    <div class="data-card full-width">
+        <h3>🏭 Supplier Performance</h3>
+        <div class="table-wrap" id="supplier-table"></div>
+    </div>
+</div>
+
+<script src="dashboard.js"></script>
 </body>
 </html>
