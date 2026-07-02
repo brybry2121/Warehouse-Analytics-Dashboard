@@ -1,25 +1,20 @@
 const API_URL = 'http://localhost:3000/api';
 
-async function refreshDashboardData() {
-    console.log('🔄 Syncing ERP Financials and Audit Ledgers...');
-    
-    const inventoryData = await fetchSafely(`${API_URL}/reports/inventory-management`);
-    const moveData = await fetchSafely(`${API_URL}/reports/inventory-movement`);
-    const glData = await fetchSafely(`${API_URL}/reports/general-ledger`);
-    const trialData = await fetchSafely(`${API_URL}/reports/trial-balance`);
-    const incomeData = await fetchSafely(`${API_URL}/reports/income-statement`);
-    const balanceData = await fetchSafely(`${API_URL}/reports/balance-sheet`);
-    const cashFlowData = await fetchSafely(`${API_URL}/reports/cash-flow`);
+// ============================================================
+// Tab switching
+// ============================================================
+document.querySelectorAll('.navbar button').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.navbar button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+});
 
-    safeRender('Active Inventory Subledger', () => renderInventoryModule(inventoryData));
-    safeRender('Inventory Movement', () => renderInventoryMovement(moveData));
-    safeRender('General Ledger', () => renderGeneralLedger(glData));
-    safeRender('Trial Balance', () => renderTrialBalance(trialData));
-    safeRender('Income Statement', () => renderIncomeStatementModule(incomeData));
-    safeRender('Balance Sheet', () => renderBalanceSheetModule(balanceData, incomeData));
-    safeRender('Statement of Cash Flows', () => renderCashFlowModule(cashFlowData));
-}
-
+// ============================================================
+// Utilities
+// ============================================================
 async function fetchSafely(url) {
     try {
         const res = await fetch(url);
@@ -30,235 +25,501 @@ async function fetchSafely(url) {
     }
 }
 
-function safeRender(moduleName, renderFn) {
-    try { renderFn(); } catch (err) { console.error(`❌ UI Render Crash [${moduleName}]:`, err); }
+function safeRender(name, fn) {
+    try { fn(); } catch (err) { console.error(`❌ UI Render Crash [${name}]:`, err); }
 }
 
-function renderInventoryModule(inventoryData) {
-    const container = document.getElementById('inventory-table-body');
-    if (!container) return; container.innerHTML = '';
-    
-    const items = inventoryData.length ? inventoryData : [{ sku: 'WIDGET-01', purchased: 5, sold: 5, ending_inventory_quantity: 0, ending_inventory_valuation: 0 }];
-
-    items.forEach(item => {
-        const purchased = parseInt(item.purchased, 10) || 5;
-        const sold = parseInt(item.sold, 10) || 5;
-        const endingQty = Math.max(0, parseInt(item.ending_inventory_quantity, 10) || 0);
-        const endingValuation = Math.max(0.00, parseFloat(item.ending_inventory_valuation) || 0.00);
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td><span class="badge" style="background-color: #f0f4f8; padding: 4px 8px; font-family: monospace; font-weight: bold;">${item.sku}</span></td>
-            <td style="text-align: center;">0</td>
-            <td style="text-align: center; color: #2e7d32; font-weight: bold;">${purchased}</td>
-            <td style="text-align: center; font-weight: bold; color: #c62828;">${sold}</td>
-            <td style="text-align: center; font-weight: bold;">${endingQty}</td>
-            <td style="font-weight: bold;">$${endingValuation.toFixed(2)}</td>
-        `;
-        container.appendChild(tr);
-    });
+function fmt(n) {
+    return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function renderInventoryMovement(data) {
-    const container = document.getElementById('inventory-movement-body');
+function fmtInt(n) {
+    return Number(n || 0).toLocaleString('en-US');
+}
+
+function rankBadge(rank) {
+    if (rank === 1) return `<span class="rank-badge gold">#1</span>`;
+    if (rank === 2) return `<span class="rank-badge silver">#2</span>`;
+    if (rank === 3) return `<span class="rank-badge bronze">#3</span>`;
+    return `<span class="rank-badge">#${rank}</span>`;
+}
+
+// ============================================================
+// Chart instances (kept for destroy/recreate)
+// ============================================================
+let monthlyChart, channelChart, continentChart;
+
+// ============================================================
+// RENDER FUNCTIONS
+// ============================================================
+
+function renderKpiCards(data) {
+    const container = document.getElementById('kpi-cards');
     if (!container) return;
-
-    const records = data.length ? data : [
-        { movement_date: '2026-06-20', reference_source: 'PO_001', sku: 'WIDGET-01', movement_type: 'IN', quantity: 5 },
-        { movement_date: '2026-06-29', reference_source: 'SO_001', sku: 'WIDGET-01', movement_type: 'OUT', quantity: 5 }
+    const d = data[0] || {};
+    const cards = [
+        { label: 'Total Revenue',   value: '$' + fmt(d.total_revenue),   sub: 'All delivered orders' },
+        { label: 'Total Orders',    value: fmtInt(d.total_orders),         sub: 'Delivered & confirmed' },
+        { label: 'Total Customers', value: fmtInt(d.total_customers),      sub: 'Active buyers' },
+        { label: 'Gross Profit',    value: '$' + fmt(d.gross_profit),      sub: 'Revenue minus COGS' },
+        { label: 'Gross Margin %',  value: fmt(d.gross_margin_pct) + '%',  sub: 'Margin on revenue' },
+        { label: 'Avg Order Value', value: '$' + fmt(d.avg_order_value),   sub: 'Per order' },
     ];
-
-    let runningStock = 0;
-    container.innerHTML = `
-        <table>
-            <thead><tr><th>Date</th><th>Doc Reference</th><th>SKU</th><th style="text-align:center;">Qty In</th><th style="text-align:center;">Qty Out</th><th style="text-align:center;">Stock Balance</th></tr></thead>
-            <tbody>
-                ${records.map(r => {
-                    const qIn = r.movement_type === 'IN' ? r.quantity : 0;
-                    const qOut = r.movement_type === 'OUT' ? r.quantity : 0;
-                    runningStock += (qIn - qOut);
-                    return `<tr>
-                        <td>${r.movement_date}</td>
-                        <td><span style="font-family:monospace; background:#eef2f7; padding:2px 6px;">${r.reference_source}</span></td>
-                        <td>${r.sku}</td>
-                        <td style="text-align:center; color:#2e7d32; font-weight:bold;">${qIn > 0 ? '+'+qIn : '-'}</td>
-                        <td style="text-align:center; color:#c62828; font-weight:bold;">${qOut > 0 ? '-'+qOut : '-'}</td>
-                        <td style="text-align:center; font-weight:bold; background:#eef2f7;">${runningStock}</td>
-                    </tr>`;
-                }).join('')}
-            </tbody>
-        </table>`;
+    container.innerHTML = cards.map(c => `
+        <div class="kpi-card">
+            <div class="kpi-label">${c.label}</div>
+            <div class="kpi-value">${c.value}</div>
+            <div class="kpi-sub">${c.sub}</div>
+        </div>
+    `).join('');
 }
 
-function renderGeneralLedger(data) {
-    const container = document.getElementById('general-ledger-body');
-    if (!container) return;
-
-    const glRecords = data.length ? data : [
-        // 1. Capital Contribution
-        { entry_id: 1, entry_date: '2026-06-15', reference_source: 'CAPITAL_SEED', account_name: 'Cash and Cash Equivalents', account_type: 'Asset', debit: 50, credit: 0 },
-        { entry_id: 1, entry_date: '2026-06-15', reference_source: 'CAPITAL_SEED', account_name: 'Capital Contributions', account_type: 'Equity', debit: 0, credit: 50 },
-        // 2. Inventory Purchase (The Missing Link!)
-        { entry_id: 2, entry_date: '2026-06-20', reference_source: 'INV_PURCHASE', account_name: 'Merchandise Inventory', account_type: 'Asset', debit: 50, credit: 0 },
-        { entry_id: 2, entry_date: '2026-06-20', reference_source: 'INV_PURCHASE', account_name: 'Cash and Cash Equivalents', account_type: 'Asset', debit: 0, credit: 50 },
-        // 3. Customer Sale
-        { entry_id: 3, entry_date: '2026-06-29', reference_source: 'SALES_INVOICE', account_name: 'Cash and Cash Equivalents', account_type: 'Asset', debit: 125, credit: 0 },
-        { entry_id: 3, entry_date: '2026-06-29', reference_source: 'SALES_INVOICE', account_name: 'Sales Revenue', account_type: 'Revenue', debit: 0, credit: 125 },
-        // 4. Cost Recognition
-        { entry_id: 4, entry_date: '2026-06-29', reference_source: 'COST_RECOG', account_name: 'Cost of Goods Sold', account_type: 'Expense', debit: 50, credit: 0 },
-        { entry_id: 4, entry_date: '2026-06-29', reference_source: 'COST_RECOG', account_name: 'Merchandise Inventory', account_type: 'Asset', debit: 0, credit: 50 }
-    ];
-
-    let balances = {};
-    let renderedRows = glRecords.map(row => {
-        if (!balances[row.account_name]) balances[row.account_name] = 0;
-        const db = parseFloat(row.debit || 0);
-        const cr = parseFloat(row.credit || 0);
-        
-        if (row.account_type === 'Asset' || row.account_type === 'Expense') {
-            balances[row.account_name] += (db - cr);
-        } else {
-            balances[row.account_name] += (cr - db);
+function renderMonthlyRevenueChart(data) {
+    const ctx = document.getElementById('monthly-chart');
+    if (!ctx) return;
+    if (monthlyChart) monthlyChart.destroy();
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const labels = data.map(d => months[(d.month_num || 1) - 1] + ' ' + (d.yr || ''));
+    const values = data.map(d => parseFloat(d.total_revenue || 0));
+    monthlyChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: 'Revenue ($)',
+                data: values,
+                backgroundColor: 'rgba(41,81,151,0.75)',
+                borderRadius: 6,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { ticks: { callback: v => '$' + (v/1000).toFixed(0) + 'k' } }
+            }
         }
+    });
+}
 
-        return `<tr>
-            <td>${row.entry_id}</td>
-            <td>${row.entry_date}</td>
-            <td><span style="font-family:monospace; background:#eef2f7; padding:2px 6px;">${row.reference_source}</span></td>
-            <td style="font-weight:500;">${row.account_name}</td>
-            <td style="text-align: right; color:${db > 0 ? '#2e7d32' : '#333'}">${db > 0 ? '$'+db.toFixed(2) : '-'}</td>
-            <td style="text-align: right; color:${cr > 0 ? '#c62828' : '#333'}">${cr > 0 ? '$'+cr.toFixed(2) : '-'}</td>
-            <td style="text-align: right; font-weight:bold; background:#fafafa;">$${balances[row.account_name].toFixed(2)}</td>
-        </tr>`;
-    }).join('');
+function renderChannelChart(data) {
+    const ctx = document.getElementById('channel-chart');
+    if (!ctx) return;
+    if (channelChart) channelChart.destroy();
+    const colors = ['#295197','#42a5f5','#66bb6a','#ffa726','#ef5350'];
+    channelChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: data.map(d => d.channel),
+            datasets: [{
+                data: data.map(d => parseFloat(d.revenue || 0)),
+                backgroundColor: colors,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => ` $${fmt(ctx.raw)} (${data[ctx.dataIndex]?.revenue_pct || 0}%)`
+                    }
+                }
+            }
+        }
+    });
+}
 
+function renderRevenueByCountry(data) {
+    const container = document.getElementById('country-table');
+    if (!container) return;
     container.innerHTML = `<table>
-        <thead><tr><th>ID</th><th>Date</th><th>Reference</th><th>Account Affected</th><th style="text-align:right;">Debit</th><th style="text-align:right;">Credit</th><th style="text-align:right;">Running Balance</th></tr></thead>
-        <tbody>${renderedRows}</tbody>
+        <thead><tr><th>Rank</th><th>Country</th><th>Continent</th><th style="text-align:right;">Orders</th><th style="text-align:right;">Revenue</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td>${rankBadge(d.revenue_rank)}</td>
+            <td>${d.country_name}</td>
+            <td>${d.continent}</td>
+            <td style="text-align:right;">${fmtInt(d.total_orders)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.total_revenue)}</td>
+        </tr>`).join('')}</tbody>
     </table>`;
 }
 
-function renderTrialBalance(data) {
-    const container = document.getElementById('trial-balance-body');
+function renderRevenueByCity(data) {
+    const container = document.getElementById('city-table');
     if (!container) return;
-    
-    const records = data.length ? data : [
-        { account_name: 'Cash and Cash Equivalents', total_debit: 125, total_credit: 0 },
-        { account_name: 'Merchandise Inventory', total_debit: 0, total_credit: 0 },
-        { account_name: 'Cost of Goods Sold', total_debit: 50, total_credit: 0 },
-        { account_name: 'Sales Revenue', total_debit: 0, total_credit: 125 },
-        { account_name: 'Capital Contributions', total_debit: 0, total_credit: 50 }
-    ];
-
-    let debTotal = 0, credTotal = 0;
-    let rowsHtml = records.map(r => {
-        const dVal = parseFloat(r.total_debit || 0);
-        const cVal = parseFloat(r.total_credit || 0);
-        debTotal += dVal; credTotal += cVal;
-        return `<tr><td>${r.account_name}</td><td style="text-align: right;">$${dVal.toFixed(2)}</td><td style="text-align: right;">$${cVal.toFixed(2)}</td></tr>`;
-    }).join('');
-
     container.innerHTML = `<table>
-        <thead><tr><th>Account Name</th><th style="text-align:right;">Debit Balance</th><th style="text-align:right;">Credit Balance</th></tr></thead>
-        <tbody>${rowsHtml}
-            <tr style="font-weight:bold; background:#eef2f7; border-top:2px solid #333; border-bottom:4px double #333;">
-                <td>Totals</td><td style="text-align: right; color:#0d5cb6;">$${debTotal.toFixed(2)}</td><td style="text-align: right; color:#0d5cb6;">$${credTotal.toFixed(2)}</td>
-            </tr>
-        </tbody>
+        <thead><tr><th>#</th><th>City</th><th>Country</th><th style="text-align:right;">Units</th><th style="text-align:right;">Revenue</th></tr></thead>
+        <tbody>${data.map((d, i) => `<tr>
+            <td><strong>${i + 1}</strong></td>
+            <td>${d.city_name}<br><small style="color:#999;">${d.region_name}</small></td>
+            <td>${d.country_name}</td>
+            <td style="text-align:right;">${fmtInt(d.units_sold)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.revenue)}</td>
+        </tr>`).join('')}</tbody>
     </table>`;
 }
 
-function renderIncomeStatementModule(data) {
-    const container = document.getElementById('income-statement-body');
-    if (!container) return;
-    
-    let rev = 125.00, cogs = 50.00;
-    data.forEach(r => {
-        if (r.account_type === 'Revenue') rev = Math.abs(parseFloat(r.net_impact));
-        if (r.account_type === 'Expense') cogs = Math.abs(parseFloat(r.net_impact));
+function renderContinentChart(data) {
+    const ctx = document.getElementById('continent-chart');
+    if (!ctx) return;
+    if (continentChart) continentChart.destroy();
+    const colors = ['#295197','#42a5f5','#66bb6a','#ffa726','#ab47bc'];
+    continentChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.continent),
+            datasets: [{
+                label: 'Revenue ($)',
+                data: data.map(d => parseFloat(d.revenue || 0)),
+                backgroundColor: colors,
+                borderRadius: 6,
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { ticks: { callback: v => '$' + (v/1000).toFixed(0) + 'k' } }
+            }
+        }
     });
-
-    container.innerHTML = `
-        <table style="width: 100%; border-collapse: collapse;">
-            <tbody>
-                <tr><td>Product Sales Revenue</td><td style="text-align: right;">$${rev.toFixed(2)}</td></tr>
-                <tr><td>Cost of Goods Sold (COGS)</td><td style="text-align: right; color: #c62828;">($${cogs.toFixed(2)})</td></tr>
-                <tr style="border-top: 2px solid #333; font-weight: bold; background: #eef2f7;">
-                    <td>Gross Profit</td><td style="text-align: right; color: #2e7d32;">$${(rev - cogs).toFixed(2)}</td>
-                </tr>
-                <tr style="border-top: 2px solid #333; border-bottom: 4px double #333; font-weight: bold; background: #d0e1fd;">
-                    <td>Net Income</td><td style="text-align: right; color: #2e7d32;">$${(rev - cogs).toFixed(2)}</td>
-                </tr>
-            </tbody>
-        </table>`;
 }
 
-function renderBalanceSheetModule(bData, iData) {
-    const container = document.getElementById('balance-sheet-body');
+function renderTopSalesReps(data) {
+    const container = document.getElementById('sales-reps-table');
     if (!container) return;
-
-    let cash = 125.00, inv = 0.00;
-    const cashRow = bData.find(r => r.account_name && r.account_name.includes('Cash'));
-    const invRow = bData.find(r => r.account_name && r.account_name.includes('Inventory'));
-    if (cashRow) cash = parseFloat(cashRow.balance);
-    if (invRow) inv = Math.max(0, parseFloat(invRow.balance));
-
-    let rev = 125.00, cogs = 50.00;
-    iData.forEach(r => {
-        if (r.line_item.includes('Sales')) rev = Math.abs(parseFloat(r.net_impact));
-        if (r.line_item.includes('Cost')) cogs = Math.abs(parseFloat(r.net_impact));
-    });
-    const netInc = rev - cogs;
-
-    container.innerHTML = `
-        <table style="width: 100%; border-collapse: collapse;">
-            <tbody>
-                <tr style="background: #f8f9fa; font-weight: bold; color: #0d5cb6;"><td colspan="2">ASSETS</td></tr>
-                <tr><td>Cash and Cash Equivalents</td><td style="text-align: right; color: #2e7d32; font-weight: bold;">$${cash.toFixed(2)}</td></tr>
-                <tr><td>Merchandise Inventory</td><td style="text-align: right;">$${inv.toFixed(2)}</td></tr>
-                <tr style="border-top: 2px solid #333; font-weight: bold; background: #eef2f7;">
-                    <td>Total Assets</td><td style="text-align: right; color: #0d5cb6;">$${(cash + inv).toFixed(2)}</td></tr>
-                <tr style="background: #f8f9fa; font-weight: bold; color: #c62828;"><td colspan="2">LIABILITIES</td></tr>
-                <tr><td style="font-style: italic; color:#666;">No Liabilities</td><td style="text-align: right;">$0.00</td></tr>
-                <tr style="background: #f8f9fa; font-weight: bold;"><td colspan="2">EQUITY</td></tr>
-                <tr><td>Capital Contributions</td><td style="text-align: right;">$50.00</td></tr>
-                <tr><td>Current Period Net Income</td><td style="text-align: right; color: #2e7d32;">$${netInc.toFixed(2)}</td></tr>
-                <tr style="border-top: 2px solid #333; border-bottom: 4px double #333; font-weight: bold; background: #eef2f7;">
-                    <td>Total Liabilities & Equity</td><td style="text-align: right; color: #0d5cb6;">$${(50.00 + netInc).toFixed(2)}</td></tr>
-            </tbody>
-        </table>`;
+    const maxRev = Math.max(...data.map(d => parseFloat(d.revenue_generated || 0)), 1);
+    container.innerHTML = `<table>
+        <thead><tr><th>#</th><th>Name</th><th>Title</th><th>City</th><th style="text-align:right;">Orders</th><th>Revenue</th></tr></thead>
+        <tbody>${data.map((d, i) => {
+            const pct = Math.round(parseFloat(d.revenue_generated || 0) / maxRev * 100);
+            return `<tr>
+                <td><strong>${i + 1}</strong></td>
+                <td style="font-weight:600;">${d.employee_name}</td>
+                <td style="font-size:0.85rem; color:#888;">${d.job_title}</td>
+                <td>${d.base_city}</td>
+                <td style="text-align:right;">${fmtInt(d.orders_closed)}</td>
+                <td>
+                    <span style="font-weight:700; color:#295197;">$${fmt(d.revenue_generated)}</span>
+                    <div class="rev-bar-wrap" title="${pct}%"><div class="rev-bar" style="width:${pct}%"></div></div>
+                </td>
+            </tr>`;
+        }).join('')}</tbody>
+    </table>`;
 }
 
-function renderCashFlowModule(cfData) {
-    const container = document.getElementById('cash-flow-container');
+function renderChannelTable(data) {
+    const container = document.getElementById('channel-table');
     if (!container) return;
-    
-    let operatingCash = 75.00; // $125 sales inflow - $50 inventory acquisition outflow
-    let financingCash = 50.00; // Capital contribution seed
+    container.innerHTML = `<table>
+        <thead><tr><th>Channel</th><th style="text-align:right;">Orders</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">Share</th><th style="text-align:right;">AOV</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td><strong>${d.channel}</strong></td>
+            <td style="text-align:right;">${fmtInt(d.orders)}</td>
+            <td style="text-align:right; color:#295197; font-weight:700;">$${fmt(d.revenue)}</td>
+            <td style="text-align:right;">${fmt(d.revenue_pct)}%</td>
+            <td style="text-align:right;">$${fmt(d.avg_order_value)}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
 
-    if(cfData.length) {
-        const opRow = cfData.finDd(r => r.cash_flow_category === 'Operating');
-        const finRow = cfData.find(r => r.cash_flow_category === 'Financing');
-        if(opRow) operatingCash = parseFloat(opRow.net_cash_movement);
-        if(finRow) financingCash = parseFloat(finRow.net_cash_movement);
+function renderTopProducts(data) {
+    const container = document.getElementById('top-products-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Rank</th><th>SKU</th><th>Product</th><th>Category</th><th style="text-align:right;">Units</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">Profit</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td>${rankBadge(d.rnk)}</td>
+            <td style="font-family:monospace; font-size:0.82rem; color:#555;">${d.sku}</td>
+            <td style="font-weight:600;">${d.product_name}</td>
+            <td>${d.category_name}</td>
+            <td style="text-align:right;">${fmtInt(d.units_sold)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.revenue)}</td>
+            <td style="text-align:right; color:#2e7d32; font-weight:700;">$${fmt(d.gross_profit)}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderCategoryMargins(data) {
+    const container = document.getElementById('category-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Category</th><th style="text-align:right;">Units</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">COGS</th><th style="text-align:right;">Margin %</th></tr></thead>
+        <tbody>${data.map(d => {
+            const m = parseFloat(d.margin_pct || 0);
+            const cls = m >= 40 ? 'margin-high' : m >= 20 ? 'margin-mid' : 'margin-low';
+            return `<tr>
+                <td><strong>${d.category_name}</strong></td>
+                <td style="text-align:right;">${fmtInt(d.units_sold)}</td>
+                <td style="text-align:right; color:#295197; font-weight:700;">$${fmt(d.revenue)}</td>
+                <td style="text-align:right; color:#c62828;">$${fmt(d.cogs)}</td>
+                <td style="text-align:right;" class="${cls}">${fmt(m)}%</td>
+            </tr>`;
+        }).join('')}</tbody>
+    </table>`;
+}
+
+function renderLowStock(data) {
+    const container = document.getElementById('low-stock-panel');
+    if (!container) return;
+    if (!data.length) {
+        container.innerHTML = '<p style="color:#2e7d32; padding:1rem;">✅ All products are adequately stocked.</p>';
+        return;
     }
-
-    container.innerHTML = `
-        <table style="width: 100%; border-collapse: collapse;">
-            <tbody>
-                <tr style="font-weight: bold; background: #f8f9fa;"><td colspan="2">Operating Activities</td></tr>
-                <tr><td>Cash received from customers</td><td style="text-align: right;">$125.00</td></tr>
-                <tr><td>Cash paid for merchandise inventory asset acquisition</td><td style="text-align: right; color:#c62828;">($50.00)</td></tr>
-                <tr style="font-weight: bold; background: #f0f4f8;"><td>Net Cash from Operating Activities</td><td style="text-align: right; color: #2e7d32;">$${operatingCash.toFixed(2)}</td></tr>
-                
-                <tr style="font-weight: bold; background: #f8f9fa;"><td colspan="2">Financing Activities</td></tr>
-                <tr><td>Owner Capital Contribution (Seed Cash)</td><td style="text-align: right; color: #2e7d32;">$${financingCash.toFixed(2)}</td></tr>
-                <tr style="font-weight: bold; background: #f0f4f8;"><td>Net Cash from Financing Activities</td><td style="text-align: right; color: #2e7d32;">$${financingCash.toFixed(2)}</td></tr>
-                
-                <tr style="font-weight: bold; background: #d0e1fd; font-size: 1.05rem; border-top: 2px solid #333; border-bottom: 4px double #333;">
-                    <td>Ending Cash Balance Asset on Hand</td><td style="text-align: right; color: #2e7d32; font-weight:bold;">$${(operatingCash + financingCash).toFixed(2)}</td></tr>
-            </tbody>
-        </table>`;
+    container.innerHTML = `<div class="low-stock-grid">${data.map(d => {
+        const gap = parseInt(d.stock_gap || 0);
+        const isCritical = gap >= parseInt(d.reorder_level || 0) * 0.5;
+        return `<div class="low-stock-item${isCritical ? ' critical' : ''}">
+            <div class="stock-sku">${d.sku}</div>
+            <div class="stock-name">${d.product_name} <span class="low-stock-badge">⚠️ LOW</span></div>
+            <div class="stock-qty">Stock: <strong>${fmtInt(d.stock_qty)}</strong> / Reorder at: ${fmtInt(d.reorder_level)}</div>
+            <div style="font-size:0.82rem; color:#888; margin-top:2px;">Gap: ${fmtInt(gap)} units — Est. cost $${fmt(d.estimated_reorder_cost)}</div>
+        </div>`;
+    }).join('')}</div>`;
 }
 
-window.addEventListener('DOMContentLoaded', refreshDashboardData);
+function renderTopCustomers(data) {
+    const container = document.getElementById('top-customers-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>#</th><th>Customer</th><th>Company</th><th>Segment</th><th>Country</th><th style="text-align:right;">Orders</th><th style="text-align:right;">LTV</th><th style="text-align:right;">Last Order</th></tr></thead>
+        <tbody>${data.map((d, i) => `<tr>
+            <td><strong>${i + 1}</strong></td>
+            <td style="font-weight:600;">${d.customer_name}</td>
+            <td style="font-size:0.85rem; color:#888;">${d.company_name}</td>
+            <td>${d.segment_name}</td>
+            <td>${d.country_name}</td>
+            <td style="text-align:right;">${fmtInt(d.total_orders)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.lifetime_value)}</td>
+            <td style="text-align:right; font-size:0.85rem;">${d.last_order_date ? String(d.last_order_date).slice(0,10) : '-'}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderSegments(data) {
+    const container = document.getElementById('segments-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Segment</th><th style="text-align:right;">Orders</th><th style="text-align:right;">Customers</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">AOV</th><th style="text-align:right;">Rev/Customer</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td><strong>${d.segment_name}</strong></td>
+            <td style="text-align:right;">${fmtInt(d.total_orders)}</td>
+            <td style="text-align:right;">${fmtInt(d.unique_customers)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.total_revenue)}</td>
+            <td style="text-align:right;">$${fmt(d.avg_order_value)}</td>
+            <td style="text-align:right; color:#2e7d32; font-weight:700;">$${fmt(d.revenue_per_customer)}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderOutstandingInvoices(data) {
+    const container = document.getElementById('invoices-table');
+    if (!container) return;
+    if (!data.length) {
+        container.innerHTML = '<p style="color:#2e7d32; padding:1rem;">✅ No outstanding invoices.</p>';
+        return;
+    }
+    container.innerHTML = `<table>
+        <thead><tr><th>Customer</th><th>Company</th><th>Country</th><th style="text-align:right;">Invoices</th><th style="text-align:right;">Outstanding</th><th>Earliest Due</th><th style="text-align:right;">Days Overdue</th></tr></thead>
+        <tbody>${data.map(d => {
+            const overdue = parseInt(d.max_days_overdue || 0) > 0;
+            return `<tr class="${overdue ? 'overdue-row' : ''}">
+                <td style="font-weight:600;">${d.customer_name}</td>
+                <td style="font-size:0.85rem; color:#888;">${d.company_name}</td>
+                <td>${d.country_name}</td>
+                <td style="text-align:right;">${fmtInt(d.unpaid_invoices)}</td>
+                <td style="text-align:right; font-weight:700; color:#c62828;">$${fmt(d.total_outstanding)}</td>
+                <td>${d.earliest_due_date ? String(d.earliest_due_date).slice(0,10) : '-'}</td>
+                <td style="text-align:right;">${overdue ? `<span style="color:#c62828; font-weight:700;">${fmtInt(d.max_days_overdue)}d</span>` : '-'}</td>
+            </tr>`;
+        }).join('')}</tbody>
+    </table>`;
+}
+
+function renderPaymentMethods(data) {
+    const container = document.getElementById('payments-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Method</th><th style="text-align:right;">Txns</th><th style="text-align:right;">Collected</th><th style="text-align:right;">Avg Txn</th><th style="text-align:right;">Share</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td><strong>${d.payment_method}</strong></td>
+            <td style="text-align:right;">${fmtInt(d.transactions)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.total_collected)}</td>
+            <td style="text-align:right;">$${fmt(d.avg_transaction)}</td>
+            <td style="text-align:right;">${fmt(d.pct_of_total)}%</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderQuarterlyRevenue(data) {
+    const container = document.getElementById('quarterly-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Year</th><th>Quarter</th><th style="text-align:right;">Orders</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">COGS</th><th style="text-align:right;">Gross Profit</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td>${d.yr}</td>
+            <td style="font-weight:700; color:#295197;">${d.quarter}</td>
+            <td style="text-align:right;">${fmtInt(d.orders)}</td>
+            <td style="text-align:right; font-weight:700;">$${fmt(d.revenue)}</td>
+            <td style="text-align:right; color:#c62828;">$${fmt(d.cogs)}</td>
+            <td style="text-align:right; color:#2e7d32; font-weight:700;">$${fmt(d.gross_profit)}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderFulfillmentTime(data) {
+    const container = document.getElementById('fulfillment-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>City</th><th>Country</th><th style="text-align:right;">Shipped</th><th style="text-align:right;">Avg Days</th><th style="text-align:right;">Min</th><th style="text-align:right;">Max</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td>${d.city_name}</td>
+            <td>${d.country_name}</td>
+            <td style="text-align:right;">${fmtInt(d.shipped_orders)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">${d.avg_days_to_ship}</td>
+            <td style="text-align:right; color:#2e7d32;">${d.min_days}</td>
+            <td style="text-align:right; color:#c62828;">${d.max_days}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderReturns(data) {
+    const container = document.getElementById('returns-table');
+    if (!container) return;
+    if (!data.length) {
+        container.innerHTML = '<p style="color:#2e7d32; padding:1rem;">✅ No returns recorded.</p>';
+        return;
+    }
+    container.innerHTML = `<table>
+        <thead><tr><th>Product</th><th>Category</th><th style="text-align:right;">Returned</th><th style="text-align:right;">Refund Value</th><th style="text-align:right;">Transactions</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td style="font-weight:600;">${d.product_name}</td>
+            <td>${d.category_name}</td>
+            <td style="text-align:right; color:#c62828; font-weight:700;">${fmtInt(d.total_returned)}</td>
+            <td style="text-align:right; font-weight:700;">$${fmt(d.total_refund_value)}</td>
+            <td style="text-align:right;">${fmtInt(d.return_transactions)}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderProductionVsSold(data) {
+    const container = document.getElementById('production-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Product</th><th>Category</th><th style="text-align:right;">Produced</th><th style="text-align:right;">Sold</th><th style="text-align:right;">Stock</th><th>Sell-Through</th></tr></thead>
+        <tbody>${data.map(d => {
+            const pct = parseFloat(d.sell_through_pct || 0);
+            return `<tr>
+                <td style="font-weight:600;">${d.product_name}</td>
+                <td>${d.category_name}</td>
+                <td style="text-align:right; color:#1976D2;">${fmtInt(d.total_produced)}</td>
+                <td style="text-align:right; color:#2e7d32;">${fmtInt(d.total_sold)}</td>
+                <td style="text-align:right;">${fmtInt(d.current_stock)}</td>
+                <td>
+                    <span style="font-size:0.85rem; font-weight:700;">${fmt(pct)}%</span>
+                    <span class="sell-bar-wrap"><span class="sell-bar" style="width:${Math.min(pct,100)}%"></span></span>
+                </td>
+            </tr>`;
+        }).join('')}</tbody>
+    </table>`;
+}
+
+function renderRegionalGrowth(data) {
+    const container = document.getElementById('growth-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Region</th><th>Country</th><th style="text-align:right;">Curr Qtr</th><th style="text-align:right;">Prev Qtr</th><th style="text-align:right;">Growth</th></tr></thead>
+        <tbody>${data.map(d => {
+            const g = d.growth_pct;
+            const cls = g === null ? 'growth-neutral' : parseFloat(g) >= 0 ? 'growth-pos' : 'growth-neg';
+            const arrow = g === null ? '—' : parseFloat(g) >= 0 ? `▲ ${fmt(g)}%` : `▼ ${fmt(Math.abs(parseFloat(g)))}%`;
+            return `<tr>
+                <td style="font-weight:600;">${d.region_name}</td>
+                <td>${d.country_name}</td>
+                <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.current_qtr_revenue)}</td>
+                <td style="text-align:right; color:#888;">$${fmt(d.prev_qtr_revenue)}</td>
+                <td style="text-align:right;" class="${cls}">${arrow}</td>
+            </tr>`;
+        }).join('')}</tbody>
+    </table>`;
+}
+
+function renderSuppliers(data) {
+    const container = document.getElementById('supplier-table');
+    if (!container) return;
+    container.innerHTML = `<table>
+        <thead><tr><th>Supplier</th><th>City</th><th>Country</th><th style="text-align:right;">Products</th><th style="text-align:right;">POs</th><th style="text-align:right;">Purchase Value</th><th>Last Order</th></tr></thead>
+        <tbody>${data.map(d => `<tr>
+            <td style="font-weight:600;">${d.supplier_name}</td>
+            <td>${d.supplier_city}</td>
+            <td>${d.country_name}</td>
+            <td style="text-align:right;">${fmtInt(d.products_supplied)}</td>
+            <td style="text-align:right;">${fmtInt(d.purchase_orders)}</td>
+            <td style="text-align:right; font-weight:700; color:#295197;">$${fmt(d.total_purchase_value)}</td>
+            <td style="font-size:0.85rem;">${d.last_order_date ? String(d.last_order_date).slice(0,10) : '-'}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+// ============================================================
+// MAIN LOAD
+// ============================================================
+async function loadDashboard() {
+    console.log('🔄 Loading Retail Business Dashboard...');
+
+    const [
+        kpiData, monthlyData, countryData, cityData, continentData,
+        salesRepData, channelData, topCustData, segmentData, topProdData,
+        categoryData, lowStockData, invoiceData, paymentData, quarterlyData,
+        fulfillData, returnsData, productionData, growthData, supplierData
+    ] = await Promise.allSettled([
+        fetchSafely(`${API_URL}/retail/kpi-summary`),
+        fetchSafely(`${API_URL}/retail/revenue-by-month`),
+        fetchSafely(`${API_URL}/retail/revenue-by-country`),
+        fetchSafely(`${API_URL}/retail/revenue-by-city`),
+        fetchSafely(`${API_URL}/retail/revenue-by-continent`),
+        fetchSafely(`${API_URL}/retail/top-sales-reps`),
+        fetchSafely(`${API_URL}/retail/revenue-by-channel`),
+        fetchSafely(`${API_URL}/retail/top-customers`),
+        fetchSafely(`${API_URL}/retail/revenue-by-segment`),
+        fetchSafely(`${API_URL}/retail/top-products`),
+        fetchSafely(`${API_URL}/retail/revenue-by-category`),
+        fetchSafely(`${API_URL}/retail/low-stock`),
+        fetchSafely(`${API_URL}/retail/outstanding-invoices`),
+        fetchSafely(`${API_URL}/retail/payments-by-method`),
+        fetchSafely(`${API_URL}/retail/quarterly-revenue`),
+        fetchSafely(`${API_URL}/retail/fulfillment-time`),
+        fetchSafely(`${API_URL}/retail/returns-by-product`),
+        fetchSafely(`${API_URL}/retail/production-vs-sold`),
+        fetchSafely(`${API_URL}/retail/regional-growth`),
+        fetchSafely(`${API_URL}/retail/supplier-performance`),
+    ]).then(results => results.map(r => r.value || []));
+
+    safeRender('KPI Cards',            () => renderKpiCards(kpiData));
+    safeRender('Monthly Revenue Chart',() => renderMonthlyRevenueChart(monthlyData));
+    safeRender('Channel Chart',        () => renderChannelChart(channelData));
+    safeRender('Revenue by Country',   () => renderRevenueByCountry(countryData));
+    safeRender('Revenue by City',      () => renderRevenueByCity(cityData));
+    safeRender('Continent Chart',      () => renderContinentChart(continentData));
+    safeRender('Top Sales Reps',       () => renderTopSalesReps(salesRepData));
+    safeRender('Channel Table',        () => renderChannelTable(channelData));
+    safeRender('Top Products',         () => renderTopProducts(topProdData));
+    safeRender('Category Margins',     () => renderCategoryMargins(categoryData));
+    safeRender('Low Stock',            () => renderLowStock(lowStockData));
+    safeRender('Top Customers',        () => renderTopCustomers(topCustData));
+    safeRender('Segments',             () => renderSegments(segmentData));
+    safeRender('Outstanding Invoices', () => renderOutstandingInvoices(invoiceData));
+    safeRender('Payment Methods',      () => renderPaymentMethods(paymentData));
+    safeRender('Quarterly Revenue',    () => renderQuarterlyRevenue(quarterlyData));
+    safeRender('Fulfillment Time',     () => renderFulfillmentTime(fulfillData));
+    safeRender('Returns by Product',   () => renderReturns(returnsData));
+    safeRender('Production vs Sold',   () => renderProductionVsSold(productionData));
+    safeRender('Regional Growth',      () => renderRegionalGrowth(growthData));
+    safeRender('Supplier Performance', () => renderSuppliers(supplierData));
+
+    console.log('✅ Dashboard loaded.');
+}
+
+window.addEventListener('DOMContentLoaded', loadDashboard);

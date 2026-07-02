@@ -426,3 +426,222 @@ tr:last-child td { border-bottom: none; }
     page-break-inside: avoid;
   }
 }
+
+/* ============================================================
+   RETAIL DASHBOARD — Additional Styles
+   ============================================================ */
+
+/* KPI Cards */
+.kpi-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+    padding: 1.2rem 2rem;
+    justify-content: center;
+}
+.kpi-card {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(41,81,151,0.10);
+    padding: 1.4rem 2rem;
+    flex: 1 1 160px;
+    min-width: 150px;
+    max-width: 220px;
+    text-align: center;
+}
+.kpi-card .kpi-label {
+    font-size: 0.82rem;
+    color: #7a8aaa;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5rem;
+}
+.kpi-card .kpi-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: #295197;
+}
+.kpi-card .kpi-sub {
+    font-size: 0.78rem;
+    color: #aaa;
+    margin-top: 0.3rem;
+}
+
+/* Charts Row */
+.charts-row {
+    display: flex;
+    gap: 1.5rem;
+    padding: 0 2rem 1.5rem 2rem;
+    flex-wrap: wrap;
+}
+.chart-card {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(41,81,151,0.08);
+    padding: 1.4rem 1.6rem;
+    flex: 1 1 300px;
+}
+.chart-card h3 {
+    margin: 0 0 1rem 0;
+    color: #295197;
+    font-size: 1.05rem;
+}
+
+/* Data Grid */
+.data-grid {
+    display: flex;
+    gap: 1.5rem;
+    padding: 0 2rem 1.5rem 2rem;
+    flex-wrap: wrap;
+}
+.data-card {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(41,81,151,0.08);
+    padding: 1.4rem 1.6rem;
+    flex: 1 1 300px;
+}
+.data-card.full-width {
+    flex: 1 1 100%;
+    margin: 0 2rem 1.5rem 2rem;
+}
+.data-card h3 {
+    margin: 0 0 1rem 0;
+    color: #295197;
+    font-size: 1.05rem;
+}
+.table-wrap {
+    overflow-x: auto;
+}
+.table-wrap table {
+    background: #fff;
+    border-radius: 0;
+}
+.table-wrap th {
+    background: #eef2f7;
+    color: #295197;
+    font-size: 0.85rem;
+    padding: 8px 10px;
+    white-space: nowrap;
+}
+.table-wrap td {
+    font-size: 0.90rem;
+    padding: 7px 10px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.table-wrap tr:last-child td { border-bottom: none; }
+.table-wrap tr:hover td { background: #f7f9ff; }
+
+/* Rank Badge */
+.rank-badge {
+    display: inline-block;
+    background: #295197;
+    color: #fff;
+    border-radius: 12px;
+    padding: 2px 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.rank-badge.gold   { background: #f4a100; }
+.rank-badge.silver { background: #7c8a9a; }
+.rank-badge.bronze { background: #9b5c2b; }
+
+/* Revenue Bar (inline) */
+.rev-bar-wrap {
+    background: #eef2f7;
+    border-radius: 4px;
+    height: 8px;
+    min-width: 60px;
+    overflow: hidden;
+}
+.rev-bar {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #295197 0%, #42a5f5 100%);
+}
+
+/* Low Stock Badges */
+.low-stock-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    padding: 0.5rem 0;
+}
+.low-stock-item {
+    background: #fff3f3;
+    border: 1.5px solid #ffb3b3;
+    border-radius: 8px;
+    padding: 0.7rem 1rem;
+    flex: 1 1 200px;
+    max-width: 260px;
+}
+.low-stock-item.critical {
+    background: #ffe0e0;
+    border-color: #e53935;
+}
+.low-stock-item .stock-sku {
+    font-family: monospace;
+    font-size: 0.8rem;
+    color: #888;
+}
+.low-stock-item .stock-name {
+    font-weight: 700;
+    color: #c62828;
+    font-size: 0.95rem;
+    margin: 2px 0;
+}
+.low-stock-item .stock-qty {
+    font-size: 0.9rem;
+    color: #555;
+}
+.low-stock-badge {
+    display: inline-block;
+    background: #e53935;
+    color: #fff;
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-left: 6px;
+}
+
+/* Growth % badges */
+.growth-pos { color: #2e7d32; font-weight: 700; }
+.growth-neg { color: #c62828; font-weight: 700; }
+.growth-neutral { color: #888; }
+
+/* Overdue highlight */
+.overdue-row td { background: #fff8f8 !important; color: #c62828; }
+
+/* Sell-through bar */
+.sell-bar-wrap {
+    background: #e8f5e9;
+    border-radius: 4px;
+    height: 10px;
+    min-width: 60px;
+    overflow: hidden;
+    display: inline-block;
+    vertical-align: middle;
+    width: 70px;
+    margin-left: 6px;
+}
+.sell-bar {
+    height: 10px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #388e3c 0%, #81c784 100%);
+}
+
+/* Margin color coding */
+.margin-high  { color: #2e7d32; font-weight: 700; }
+.margin-mid   { color: #e65100; font-weight: 700; }
+.margin-low   { color: #c62828; font-weight: 700; }
+
+/* Responsive */
+@media (max-width: 768px) {
+    .kpi-grid { padding: 0.8rem 0.5rem; gap: 0.7rem; }
+    .charts-row, .data-grid { padding: 0 0.5rem 1rem 0.5rem; flex-direction: column; }
+    .data-card.full-width { margin: 0 0.5rem 1rem 0.5rem; }
+    .navbar { flex-wrap: wrap; gap: 0.4rem; padding: 0 0.5rem; }
+    .navbar button { font-size: 0.85rem; padding: 0.5rem 0.8rem; }
+}

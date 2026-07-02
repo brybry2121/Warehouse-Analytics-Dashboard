@@ -1,20 +1,21 @@
 {
-  "name": "new-dashboard-main",
+  "name": "retail-business-dashboard",
   "version": "1.0.0",
-  "description": "\"# new-dashboard\" \r \"A simple dashboard project description.\"",
-  "main": "dashboard.js",
+  "description": "Retail Business Financial Dashboard with SSMS SQL Server backend",
+  "type": "module",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "module",
   "dependencies": {
-    "cors": "^2.8.6",
-    "dotenv": "^17.4.2",
-    "express": "^5.2.1",
-    "mssql": "^12.6.0"
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.1",
+    "mssql": "^11.0.1"
   }
 }
