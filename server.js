@@ -2,6 +2,7 @@ import express from 'express';
 import sql from 'mssql';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import rateLimit from 'express-rate-limit';
 
 dotenv.config();
 
@@ -30,6 +31,14 @@ async function connectDB() {
     }
 }
 connectDB();
+
+const reportsLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+app.use('/api/reports', reportsLimiter);
 
 // 1. Trial Balance (Fixed Aggregation Layout)
 app.get('/api/reports/trial-balance', async (req, res) => {
@@ -169,6 +178,14 @@ app.listen(PORT, () => console.log(`🚀 ERP Backend active on port ${PORT}`));
 // ============================================================
 // RETAIL BUSINESS API ENDPOINTS
 // ============================================================
+
+const retailLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+app.use('/api/retail', retailLimiter);
 
 // 1. KPI Summary
 app.get('/api/retail/kpi-summary', async (req, res) => {
